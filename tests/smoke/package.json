@@ -1,0 +1,16 @@
+{
+  "name": "mp3converter-ffmpeg-wasm-smoke-test",
+  "private": true,
+  "description": "Headless-Chromium smoke test of the built ffmpeg.wasm cores through @ffmpeg/ffmpeg",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@ffmpeg/ffmpeg": "0.12.15",
+    "@ffmpeg/util": "0.12.2",
+    "ffmpeg-0.12.10": "npm:@ffmpeg/ffmpeg@0.12.10",
+    "playwright": "1.65.2"
+  }
+}

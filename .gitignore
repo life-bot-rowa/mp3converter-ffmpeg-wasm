@@ -1,0 +1,6 @@
+/out/
+/release/
+/results/
+/tests/smoke/inputs/
+/tests/smoke/node_modules/
+.DS_Store

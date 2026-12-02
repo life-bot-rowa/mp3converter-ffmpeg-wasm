@@ -1,0 +1,144 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  # never cancel a running build: its layer cache is only saved at the end
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: st
+            build-arg: FFMPEG_ST=yes
+          - variant: mt
+            build-arg: FFMPEG_MT=yes
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build ffmpeg-core (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: ${{ matrix.build-arg }}
+          outputs: type=local,dest=out/${{ matrix.variant }}
+          cache-from: type=gha,scope=core-${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=core-${{ matrix.variant }}
+
+      - name: Show result
+        run: |
+          ls -la out/${{ matrix.variant }}/dist/*
+          cat out/${{ matrix.variant }}/dist/info/build-info.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: core-${{ matrix.variant }}
+          path: out/${{ matrix.variant }}/dist
+          if-no-files-found: error
+
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: core-st
+          path: out/st/dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: core-mt
+          path: out/mt/dist
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install native ffmpeg (test inputs and output verification only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -version | head -n 1
+
+      - name: Collect release-named assets
+        run: bash scripts/collect-release.sh out release
+
+      - name: Generate test inputs
+        run: bash tests/smoke/make-inputs.sh tests/smoke/inputs
+
+      - name: Install smoke test dependencies
+        working-directory: tests/smoke
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Run smoke test (headless Chromium)
+        run: node tests/smoke/run.mjs --core-dir release --inputs tests/smoke/inputs --out results
+
+      - name: Job summary
+        if: always()
+        run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: BUILD-INFO.txt, notices, sources, SHA256SUMS
+        run: bash scripts/finalize-release.sh release out results
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-test-results
+          path: results
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke-test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - name: Verify checksums
+        working-directory: release
+        run: sha256sum -c SHA256SUMS
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/release-notes.sh release > release-notes.md
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md
