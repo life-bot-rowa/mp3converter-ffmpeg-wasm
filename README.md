@@ -17,6 +17,11 @@ Every release is built from its tag by GitHub Actions and also carries
   functions, same `createFFmpegCore` factory, `exec`, `ffprobe`, logger and progress callbacks,
   timeouts, `FS` with `MEMFS` and `WORKERFS`). Works with `@ffmpeg/ffmpeg` 0.12.10 and later;
   `ffmpeg.ffprobe()` needs `@ffmpeg/ffmpeg` 0.12.12 or later (it was added to that package then).
+* Two small fixes on top of the upstream fftools glue
+  ([`patches/0002-...`](patches/0002-fftools-fresh-log-level-and-ffprobe-exit-code.patch)):
+  every `exec()`/`ffprobe()` call starts with the default log level (a `-v error` or
+  `-hide_banner` of an earlier call no longer leaks into later calls), and `ffprobe()` now returns
+  0 on success / 1 on failure (upstream always returned -1).
 * Two variants: **single-thread** (`ffmpeg-core`) and **multi-thread** (`ffmpeg-core-mt`, needs a
   `crossOriginIsolated` page: `Cross-Origin-Opener-Policy: same-origin` +
   `Cross-Origin-Embedder-Policy: require-corp`).
@@ -188,7 +193,7 @@ build/<lib>.sh             one build script per library
 build/ffmpeg.sh            FFmpeg configure flags + configuration sanity checks
 build/ffmpeg-wasm.sh       final emcc link of fftools + libraries into ffmpeg-core.{js,wasm}
 build/write-info.sh        records versions, flags and enabled components
-patches/                   fftools glue (ffmpeg.wasm) as a patch against FFmpeg 5.1.4
+patches/                   fftools glue (ffmpeg.wasm) + two fixes, as patches against FFmpeg 5.1.4
 src/bind/ffmpeg/           JS bindings from ffmpeg.wasm (pre-js, exported functions)
 scripts/                   release collection, BUILD-INFO, release notes
 tests/smoke/               Playwright smoke test

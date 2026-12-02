@@ -21,8 +21,9 @@ libswscale, libavdevice; fftools ffmpeg/ffprobe)
   https://ffmpeg.org/
   GNU LGPL version 2.1 or later; with --enable-version3: LGPL version 3 or later.
   See third_party/licenses/FFmpeg-LICENSE.md and FFmpeg-COPYING.LGPLv2.1.
-  fftools are modified by patches/0001-fftools-ffmpeg.wasm-glue.patch
-  (changes listed at the top of that file).
+  fftools are modified by patches/0001-fftools-ffmpeg.wasm-glue.patch and
+  patches/0002-fftools-fresh-log-level-and-ffprobe-exit-code.patch
+  (changes listed at the top of each file).
 
 LAME 3.100 (libmp3lame)
   Copyright (c) 1999-2017 the LAME project developers

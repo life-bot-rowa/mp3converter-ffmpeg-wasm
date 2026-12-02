@@ -1,0 +1,66 @@
+fftools: fresh log level per call; ffprobe() exit code
+
+Applied after 0001-fftools-ffmpeg.wasm-glue.patch (patch -p1, FFmpeg 5.1.4
+source root). Written for this repository; not in upstream ffmpeg.wasm.
+Modifies FFmpeg files, so it is under the GNU LGPL version 2.1 or later.
+
+  * ffmpeg() and ffprobe() reset the libavutil log level to AV_LOG_INFO and
+    hide_banner to 0 on entry. The wasm instance is reused between calls,
+    so without this a "-v error" / "-loglevel quiet" / "-hide_banner" of one
+    call silently applies to every later call (e.g. after
+    ffmpeg.ffprobe(["-v","error",...]) the loudnorm/ebur128/silencedetect
+    reports of later ffmpeg.exec() calls never reach the logger).
+  * ffprobe() stores its exit code in Module.ret before returning (as
+    exit_program() already does for ffmpeg()). Upstream returns from
+    ffprobe() without setting it, so @ffmpeg/ffmpeg's ffmpeg.ffprobe()
+    resolved to -1 even when probing succeeded; it now resolves to 0 on
+    success and 1 on failure.
+
+diff -ru a/fftools/ffmpeg.c b/fftools/ffmpeg.c
+--- a/fftools/ffmpeg.c	2026-12-02 14:21:15
++++ b/fftools/ffmpeg.c	2026-12-02 14:21:25
+@@ -4560,6 +4560,12 @@
+  * main() function.
+  */
+ void init_globals() {
++  /* Each call starts with the defaults of a fresh process: a -loglevel /
++   * -v or -hide_banner from an earlier ffmpeg()/ffprobe() call must not
++   * leak into this one. */
++  av_log_set_level(AV_LOG_INFO);
++  hide_banner = 0;
++
+   nb_frames_dup = 0;
+   dup_warning = 1000;
+   nb_frames_drop = 0;
+diff -ru a/fftools/ffprobe.c b/fftools/ffprobe.c
+--- a/fftools/ffprobe.c	2026-12-02 14:21:15
++++ b/fftools/ffprobe.c	2026-12-02 14:21:25
+@@ -62,6 +62,7 @@
+ #include "libpostproc/version.h"
+ #include "libavfilter/version.h"
+ #include "cmdutils.h"
++#include <emscripten.h>
+ #include "opt_common.h"
+ 
+ #include "libavutil/thread.h"
+@@ -4080,6 +4081,10 @@
+     char *w_name = NULL, *w_args = NULL;
+     int ret, input_ret, i;
+ 
++    /* fresh-process defaults, see init_globals() in ffmpeg.c */
++    av_log_set_level(AV_LOG_INFO);
++    hide_banner = 0;
++
+     init_dynload();
+ 
+ #if HAVE_THREADS
+@@ -4224,5 +4229,9 @@
+ 
+     avformat_network_deinit();
+ 
++    /* Report the exit code to JS like exit_program() does for ffmpeg();
++     * otherwise Module.ret stays -1 and ffmpeg.ffprobe() resolves to -1
++     * even on success. */
++    EM_ASM({ Module.ret = $0; }, ret < 0);
+     return ret < 0;
+ }
