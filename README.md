@@ -163,8 +163,9 @@ docker buildx build --build-arg FFMPEG_MT=yes -o out/mt .
 
 1. **build (st)** and **build (mt)**: `docker buildx` with the same Dockerfile (layer cache in the
    GitHub Actions cache), uploads `out/<variant>/dist`.
-2. **smoke-test**: collects the release-named files, generates small test inputs with Ubuntu's
-   native `ffmpeg`, and runs [`tests/smoke/run.mjs`](tests/smoke/run.mjs): headless Chromium
+2. **smoke-test**: collects the release-named files, generates small test inputs with the stock
+   Ubuntu `ffmpeg` (the AMR-NB input is a committed fixture, see
+   [`tests/smoke/fixtures/README.md`](tests/smoke/fixtures/README.md)), and runs [`tests/smoke/run.mjs`](tests/smoke/run.mjs): headless Chromium
    (Playwright) loads the cores through `@ffmpeg/ffmpeg` 0.12.15 + `@ffmpeg/util` 0.12.2 and runs
    the conversions in [`tests/smoke/tests.mjs`](tests/smoke/tests.mjs) (WAV→MP3 192k, MP3→OGG
    Vorbis, M4A→WAV, OGG→Opus, WAV→AMR-NB 8 kHz mono, WAV→WMA, WAV→M4R, `ffprobe` JSON of an

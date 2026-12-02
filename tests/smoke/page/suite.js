@@ -29,6 +29,23 @@
 
   const errText = (e) => (e && (e.stack || e.message)) || String(e);
 
+  // A crash inside a pthread of the multi-thread core can leave a call
+  // pending forever; treat that as a failure (the core is then reloaded).
+  const withTimeout = (promise, ms, what) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(what + " did not finish within " + ms + " ms")), ms);
+      promise.then(
+        (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        (e) => {
+          clearTimeout(timer);
+          reject(e);
+        }
+      );
+    });
+
   async function loadLibraries(cfg) {
     // @ffmpeg/util is always taken from its ESM build: the UMD build of
     // @ffmpeg/util 0.12.2 throws "exports is not defined" in browsers.
@@ -83,7 +100,7 @@
       ffmpeg.on("log", ({ type, message }) => logs.push({ type, message }));
       ffmpeg.on("progress", (p) => progress.push({ progress: p.progress, time: p.time }));
       const t0 = performance.now();
-      await ffmpeg.load(loadConfig);
+      await withTimeout(ffmpeg.load(loadConfig), 120000, "load");
       const ms = Math.round(performance.now() - t0);
       for (const name of cfg.inputs) {
         await ffmpeg.writeFile(name, await util.fetchFile("/inputs/" + name));
@@ -124,23 +141,23 @@
             await ffmpeg.mount("WORKERFS", { files: [file] }, t.mount.dir);
             try {
               r.listing = (await ffmpeg.listDir(t.mount.dir)).map((n) => n.name);
-              r.rc = await ffmpeg.exec(t.args, cfg.timeoutMs);
+              r.rc = await withTimeout(ffmpeg.exec(t.args, cfg.timeoutMs), cfg.timeoutMs + 15000, "exec");
             } finally {
               await ffmpeg.unmount(t.mount.dir);
               await ffmpeg.deleteDir(t.mount.dir);
             }
           } else if (kind === "ffprobe") {
-            r.rc = await ffmpeg.ffprobe(t.args, cfg.timeoutMs);
+            r.rc = await withTimeout(ffmpeg.ffprobe(t.args, cfg.timeoutMs), cfg.timeoutMs + 15000, "ffprobe");
           } else {
-            r.rc = await ffmpeg.exec(t.args, cfg.timeoutMs);
+            r.rc = await withTimeout(ffmpeg.exec(t.args, cfg.timeoutMs), cfg.timeoutMs + 15000, "exec");
           }
-          if (t.output) {
+          if (t.output && r.rc === 0) {
             const data = await ffmpeg.readFile(t.output);
             r.size = data.length;
             r.data = toBase64(data);
             await ffmpeg.deleteFile(t.output);
           }
-          if (t.textOutput) {
+          if (t.textOutput && r.rc === 0) {
             r.text = await ffmpeg.readFile(t.textOutput, "utf8");
             await ffmpeg.deleteFile(t.textOutput);
           }
@@ -171,7 +188,7 @@
           let rc = null;
           let error;
           try {
-            rc = await ffmpeg.exec(args, cfg.timeoutMs);
+            rc = await withTimeout(ffmpeg.exec(args, cfg.timeoutMs), cfg.timeoutMs + 15000, "exec");
           } catch (e) {
             error = errText(e);
           }

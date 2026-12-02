@@ -34,7 +34,7 @@ const INPUT_DIR = path.resolve(arg("--inputs", path.join(HERE, "inputs")));
 const OUT_DIR = path.resolve(arg("--out", "results"));
 const ONLY = arg("--only", "") ? arg("--only").split(",") : null;
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
-const EXEC_TIMEOUT_MS = 180 * 1000;
+const EXEC_TIMEOUT_MS = Number(arg("--exec-timeout", 180 * 1000));
 
 const pkgVersion = (dir) => JSON.parse(fs.readFileSync(path.join(NODE_MODULES, dir, "package.json"), "utf8")).version;
 const VERSIONS = {
