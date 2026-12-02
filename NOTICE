@@ -21,6 +21,8 @@ libswscale, libavdevice; fftools ffmpeg/ffprobe)
   https://ffmpeg.org/
   GNU LGPL version 2.1 or later; with --enable-version3: LGPL version 3 or later.
   See third_party/licenses/FFmpeg-LICENSE.md and FFmpeg-COPYING.LGPLv2.1.
+  Enabled codecs: the audio encoders and decoders listed in README.md, and
+  FFmpeg's own mjpeg and png decoders (for cover art; png uses zlib).
   fftools are modified by patches/0001-fftools-ffmpeg.wasm-glue.patch and
   patches/0002-fftools-fresh-log-level-and-ffprobe-exit-code.patch
   (changes listed at the top of each file).
@@ -58,7 +60,7 @@ opencore-amr 0.1.6 (libopencore-amrnb, libopencore-amrwb)
   The NOTICE file distributed with opencore-amr is reproduced in
   third_party/licenses/opencore-amr-NOTICE.
 
-zlib 1.3.2
+zlib 1.3.2 (used by FFmpeg's png decoder and for compressed MOV headers)
   Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
   https://zlib.net/
   zlib License. See third_party/licenses/zlib-LICENSE.

@@ -109,7 +109,8 @@ function checkStream(kind, streams, want, problems) {
     return null;
   }
   for (const [k, v] of Object.entries(want)) {
-    if (String(s[k]) !== String(v)) problems.push(`${kind}.${k}=${s[k]} (want ${v})`);
+    const got = k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), s); // "disposition.attached_pic"
+    if (String(got) !== String(v)) problems.push(`${kind}.${k}=${got} (want ${v})`);
   }
   return s;
 }
@@ -144,7 +145,7 @@ function verify(test, r, runDir) {
         }
         if (e.video) {
           const v = checkStream("video", streams, e.video, problems);
-          if (v) facts.video = `${v.codec_name} ${v.width}x${v.height}`;
+          if (v) facts.video = `${v.codec_name} ${v.width}x${v.height}${v.disposition && v.disposition.attached_pic ? " attached_pic" : ""}`;
         }
         if (e.bitrate) {
           const br = Number((a && a.bit_rate) || fmt.bit_rate);
@@ -174,9 +175,15 @@ function verify(test, r, runDir) {
         const want = test.expectJson || {};
         const a = streams.find((s) => s.codec_type === "audio");
         const v = streams.find((s) => s.codec_type === "video");
-        facts.ffprobe = `format=${j.format && j.format.format_name} streams=${streams.map((s) => s.codec_type + ":" + s.codec_name).join(",")}`;
+        facts.ffprobe = `format=${j.format && j.format.format_name} streams=${streams
+          .map((s) => s.codec_type + ":" + s.codec_name + (s.width ? ` ${s.width}x${s.height}` : "") + (s.disposition && s.disposition.attached_pic ? " attached_pic" : ""))
+          .join(",")}`;
         if (want.audioCodec && (!a || a.codec_name !== want.audioCodec)) problems.push(`audio codec ${a && a.codec_name} (want ${want.audioCodec})`);
         if (want.videoCodec && (!v || v.codec_name !== want.videoCodec)) problems.push(`video codec ${v && v.codec_name} (want ${want.videoCodec})`);
+        if (want.videoWidth && !(v && v.width === want.videoWidth && v.height === want.videoHeight)) {
+          problems.push(`video size ${v && v.width}x${v && v.height} (want ${want.videoWidth}x${want.videoHeight})`);
+        }
+        if (want.attachedPic && !(v && v.disposition && v.disposition.attached_pic === 1)) problems.push("video stream is not attached_pic");
         if (want.formatName && !(j.format && String(j.format.format_name).split(",").includes(want.formatName))) {
           problems.push(`format ${j.format && j.format.format_name} (want ${want.formatName})`);
         }

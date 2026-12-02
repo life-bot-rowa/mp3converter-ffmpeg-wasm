@@ -36,7 +36,7 @@ Every release is built from its tag by GitHub Actions and also carries
 | [libvorbis](https://xiph.org/vorbis/) | 1.3.7 | BSD-3-Clause | `libvorbis` encoder/decoder |
 | [Opus](https://opus-codec.org/) | 1.5.2 | BSD-3-Clause | `libopus` encoder/decoder |
 | [opencore-amr](https://sourceforge.net/projects/opencore-amr/) | 0.1.6 | Apache-2.0 | `libopencore_amrnb` encoder/decoder, `libopencore_amrwb` decoder |
-| [zlib](https://zlib.net/) | 1.3.2 | Zlib | zlib-compressed data in containers (e.g. compressed MOV headers) |
+| [zlib](https://zlib.net/) | 1.3.2 | Zlib | `png` decoder (cover art), zlib-compressed data in containers (e.g. compressed MOV headers) |
 | [Emscripten](https://emscripten.org/) (`emscripten/emsdk:3.1.40` image) | 3.1.40 | MIT / NCSA | toolchain, JS runtime glue, libc |
 | [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) build system, JS bindings, fftools glue | main @ `f876f90` | MIT (fftools patch: FFmpeg's LGPL) | `src/bind/`, Dockerfile/scripts structure, `patches/` |
 
@@ -52,9 +52,12 @@ fribidi, harfbuzz, libass, zimg, SDL2) is **not** built.
 
 * **Encoders (exactly these):** `libmp3lame`, `aac`, `pcm_s16le`, `pcm_s24le`, `pcm_s16be`,
   `pcm_s24be`, `flac`, `libvorbis`, `libopus`, `wmav2`, `libopencore_amrnb`. No video encoders.
-* **Decoders:** every native audio decoder of FFmpeg 5.1.4 (190: audio, PCM, DPCM and ADPCM
-  sections of `libavcodec/allcodecs.c`) plus `libopencore_amrnb`, `libopencore_amrwb`, `libopus`,
-  `libvorbis`. No video, image or subtitle decoders.
+* **Decoders (196):** every native audio decoder of FFmpeg 5.1.4 (190: audio, PCM, DPCM and
+  ADPCM sections of `libavcodec/allcodecs.c`), plus `libopencore_amrnb`, `libopencore_amrwb`,
+  `libopus`, `libvorbis`, plus exactly two image decoders for cover art: `mjpeg` and `png` (native
+  FFmpeg, LGPL; `png` uses zlib). FFmpeg has to decode an attached picture once to learn its
+  width/height; without these, copying or attaching a JPEG/PNG cover fails with "dimensions not
+  set". No other video, image or subtitle decoders.
 * **Demuxers, muxers, parsers, bitstream filters:** FFmpeg defaults (all of them), minus the
   network-only ones that `--disable-network` removes (RTSP, RTP, SAP, ...). Reading MP4/MOV with
   H.264 or HEVC video works (demux + stream copy only).
@@ -65,13 +68,17 @@ fribidi, harfbuzz, libass, zimg, SDL2) is **not** built.
   `azmq`, `asr`, `sofalizer` and `flite`, which need external libraries. No video filters.
 * **Protocols:** `file`, `pipe`.
 
-Because there are no video codecs, a command that produces audio from an input that has a video or
-cover-art stream must drop it (`-vn` / `-map 0:a`) or copy it (`-c:v copy`); otherwise ffmpeg
-stops with "Automatic encoder selection failed".
+Because there are no video encoders, a command that writes a file from an input that has a video
+or cover-art stream must drop it (`-vn` / `-map 0:a`) or copy it (`-c:v copy`); otherwise ffmpeg
+stops with "Automatic encoder selection failed". Cover art is kept or added with stream copy, e.g.
+`-i in.mp3 -i cover.jpg -map 0:a -map 1:v -c copy -disposition:v:0 attached_pic -id3v2_version 3 out.mp3`
+(MP3/ID3v2, M4A/`-f ipod` covr atom and FLAC picture blocks are covered by the smoke test, with
+JPEG and PNG covers).
 
 `build/ffmpeg.sh` fails the build if the configuration ever contains `CONFIG_GPL 1`,
-`CONFIG_NONFREE 1`, libpostproc, any encoder outside the list above, or lacks one of the required
-filters, muxers or demuxers.
+`CONFIG_NONFREE 1`, libpostproc, any encoder outside the list above, any decoder outside the
+lists above (i.e. any non-audio decoder other than `mjpeg`/`png`), or lacks one of the required
+decoders, filters, muxers or demuxers.
 
 ## Configure flags
 
@@ -90,7 +97,7 @@ arrays). The exact expanded flag list of every release, one flag per line, is in
 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-zlib
 --disable-network --disable-protocols --enable-protocol=file,pipe
 --disable-encoders --enable-encoder=libmp3lame,aac,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,flac,libvorbis,libopus,wmav2,libopencore_amrnb
---disable-decoders --enable-decoder=<190 native audio decoders>,libopencore_amrnb,libopencore_amrwb,libopus,libvorbis
+--disable-decoders --enable-decoder=<190 native audio decoders>,libopencore_amrnb,libopencore_amrwb,libopus,libvorbis,mjpeg,png
 --disable-filters  --enable-filter=<all audio filters/sources/sinks + audio->video filters + amovie>
 ```
 
@@ -175,7 +182,9 @@ docker buildx build --build-arg FFMPEG_MT=yes -o out/mt .
    the conversions in [`tests/smoke/tests.mjs`](tests/smoke/tests.mjs) (WAV→MP3 192k, MP3→OGG
    Vorbis, M4A→WAV, OGG→Opus, WAV→AMR-NB 8 kHz mono, WAV→WMA, WAV→M4R, `ffprobe` JSON of an
    H.264+AAC MP4, plus FLAC/AIFF/ADTS/WebM/MKA output, stream copy from H.264/HEVC files, filter
-   graphs, WORKERFS mounts and progress events). Every output is verified with the native
+   graphs, cover art (keep an existing ID3 APIC / MP4 covr cover with `-map 0 -c copy`, attach a
+   new JPEG cover to MP3/M4A/FLAC and a PNG cover to MP3, `ffprobe` of a file with a cover),
+   WORKERFS mounts and progress events). Every output is verified with the native
    `ffprobe`. The multi-thread core runs on a server sending COOP/COEP headers and the page must
    report `crossOriginIsolated === true`. The single-thread core is also checked with
    `@ffmpeg/ffmpeg` 0.12.10. Then `BUILD-INFO.txt`, `THIRD-PARTY-NOTICES.txt`,

@@ -89,8 +89,9 @@ Multi thread (page must be crossOriginIsolated: COOP same-origin + COEP require-
                       workerURL: ".../ffmpeg-core-mt.worker.js" });
 ES-module build of @ffmpeg/ffmpeg (module worker): use ffmpeg-core.esm.js / ffmpeg-core-mt.esm.js
 as coreURL and always pass wasmURL (and workerURL for -mt) explicitly.
-No video encoders/decoders are included: when producing audio from a file that has a
-video or cover-art stream, pass -vn (or -map 0:a), or copy it with -c:v copy.
+No video encoders are included, and the only non-audio decoders are mjpeg and png (cover art):
+when writing a file from an input that has a video or cover-art stream, drop it (-vn / -map 0:a)
+or copy it (-c:v copy). Covers are kept/added by stream copy with -disposition:v:0 attached_pic.
 EOF
 
   for v in st mt; do

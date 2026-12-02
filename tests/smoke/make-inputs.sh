@@ -16,7 +16,7 @@ cd "$OUT"
 ff() { ffmpeg -nostdin -hide_banner -loglevel error -y "$@"; }
 
 ENCODERS="$(ffmpeg -hide_banner -encoders 2>/dev/null)"
-for enc in libmp3lame aac libvorbis libopus wmav2 ac3 flac libx264 libx265; do
+for enc in libmp3lame aac libvorbis libopus wmav2 ac3 flac libx264 libx265 mjpeg png; do
   grep -qE "^ [A-Z.]{6} ${enc} " <<<"$ENCODERS" \
     || { echo "make-inputs: the native ffmpeg lacks the '${enc}' encoder" >&2; exit 1; }
 done
@@ -42,5 +42,17 @@ ff -f lavfi -i testsrc=size=320x240:rate=25:duration=5 -i in.wav \
 ff -f lavfi -i testsrc=size=320x240:rate=25:duration=5 -i in.wav \
    -c:v libx265 -tag:v hvc1 -pix_fmt yuv420p -preset veryfast -x265-params log-level=error \
    -c:a aac -b:a 128k -shortest in_hevc.mov
+
+# Cover art (generated test patterns, no third-party images):
+#   cover.jpg  300x300 JPEG, cover.png 200x150 PNG,
+#   cover_in.mp3  MP3 with an ID3v2.3 APIC (front cover) JPEG,
+#   cover_in.m4a  M4A (ipod) with a covr atom JPEG
+ff -f lavfi -i testsrc=size=300x300:rate=1 -frames:v 1 -c:v mjpeg -pix_fmt yuvj420p -q:v 3 cover.jpg
+ff -f lavfi -i testsrc2=size=200x150:rate=1 -frames:v 1 -c:v png cover.png
+ff -i in.wav -i cover.jpg -map 0:a -map 1:v -c:a libmp3lame -b:a 128k -c:v copy \
+   -disposition:v:0 attached_pic -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
+   -id3v2_version 3 cover_in.mp3
+ff -i in.wav -i cover.jpg -map 0:a -map 1:v -c:a aac -b:a 128k -c:v copy \
+   -disposition:v:0 attached_pic -f ipod cover_in.m4a
 
 ls -la

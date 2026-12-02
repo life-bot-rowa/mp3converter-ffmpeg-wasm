@@ -18,6 +18,7 @@
 export const INPUTS = [
   "in.wav", "in2.wav", "long.wav", "in.mp3", "in.m4a", "in.ogg", "in.opus", "in.wma",
   "in.amr", "in.ac3", "in.flac", "in.mp4", "in_hevc.mov",
+  "cover.jpg", "cover.png", "cover_in.mp3", "cover_in.m4a",
 ];
 
 export const TESTS = [
@@ -63,6 +64,60 @@ export const TESTS = [
     args: ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", "in.mp4", "-o", "probe.json"],
     textOutput: "probe.json",
     expectJson: { audioCodec: "aac", videoCodec: "h264", formatName: "mp4" },
+  },
+
+  // ---- cover art (attached pictures; needs the mjpeg/png decoders) ----
+  {
+    id: "cover-mp3-apic-jpeg-remux-copy", suites: ["full"],
+    args: ["-i", "cover_in.mp3", "-map", "0", "-c", "copy", "-id3v2_version", "3", "-f", "mp3", "out_cover.mp3"],
+    output: "out_cover.mp3",
+    expect: { format: "mp3", audio: { codec_name: "mp3" },
+      video: { codec_name: "mjpeg", width: 300, height: 300, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-attach-jpeg-to-mp3", suites: ["full"],
+    args: ["-i", "in.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c:a", "copy", "-c:v", "copy",
+      "-disposition:v:0", "attached_pic", "-id3v2_version", "3", "-f", "mp3", "out_cov_jpg.mp3"],
+    output: "out_cov_jpg.mp3",
+    expect: { format: "mp3", audio: { codec_name: "mp3" },
+      video: { codec_name: "mjpeg", width: 300, height: 300, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-attach-jpeg-to-m4a-ipod", suites: ["full"],
+    args: ["-i", "in.m4a", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c:a", "copy", "-c:v", "copy",
+      "-disposition:v:0", "attached_pic", "-f", "ipod", "out_cov_jpg.m4a"],
+    output: "out_cov_jpg.m4a",
+    expect: { format: "mp4", audio: { codec_name: "aac" },
+      video: { codec_name: "mjpeg", width: 300, height: 300, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-attach-jpeg-to-flac", suites: ["full"],
+    args: ["-i", "in.flac", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c:a", "copy", "-c:v", "copy",
+      "-disposition:v:0", "attached_pic", "-f", "flac", "out_cov_jpg.flac"],
+    output: "out_cov_jpg.flac",
+    expect: { format: "flac", audio: { codec_name: "flac" },
+      video: { codec_name: "mjpeg", width: 300, height: 300, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-attach-png-to-mp3", suites: ["full"],
+    args: ["-i", "in.mp3", "-i", "cover.png", "-map", "0:a", "-map", "1:v", "-c:a", "copy", "-c:v", "copy",
+      "-disposition:v:0", "attached_pic", "-id3v2_version", "3", "-f", "mp3", "out_cov_png.mp3"],
+    output: "out_cov_png.mp3",
+    expect: { format: "mp3", audio: { codec_name: "mp3" },
+      video: { codec_name: "png", width: 200, height: 150, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-m4a-covr-remux-copy", suites: ["full"],
+    args: ["-i", "cover_in.m4a", "-map", "0", "-c", "copy", "-f", "ipod", "out_cover.m4a"],
+    output: "out_cover.m4a",
+    expect: { format: "mp4", audio: { codec_name: "aac" },
+      video: { codec_name: "mjpeg", width: 300, height: 300, "disposition.attached_pic": 1 } },
+  },
+  {
+    id: "cover-ffprobe-json-mp3-apic", suites: ["full"], kind: "ffprobe",
+    args: ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", "cover_in.mp3", "-o", "probe_cover.json"],
+    textOutput: "probe_cover.json",
+    expectJson: { audioCodec: "mp3", videoCodec: "mjpeg", videoWidth: 300, videoHeight: 300, attachedPic: true, formatName: "mp3" },
   },
 
   // ---- extra coverage ----

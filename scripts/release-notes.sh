@@ -20,7 +20,8 @@ opencore-amr $(version_of opencore-amr) (Apache-2.0), zlib $(version_of zlib) (Z
 
 **Encoders:** libmp3lame, aac, pcm_s16le, pcm_s24le, pcm_s16be, pcm_s24be, flac,
 libvorbis, libopus, wmav2, libopencore_amrnb. **Decoders:** all native audio decoders +
-libopencore_amrnb/amrwb, libopus, libvorbis. No video codecs (video can be copied or dropped).
+libopencore_amrnb/amrwb, libopus, libvorbis + mjpeg and png (cover art only). No video encoders;
+video streams can be copied or dropped, JPEG/PNG covers can be kept or attached by stream copy.
 
 | file | bytes | sha256 |
 |---|---:|---|

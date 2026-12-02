@@ -45,8 +45,13 @@ AUDIO_DECODERS=(
 # ... plus the decoders of the external audio libraries that are linked anyway.
 # (FFmpeg prefers its native amrnb/amrwb/opus/vorbis decoders when both exist.)
 EXTERNAL_DECODERS=( libopencore_amrnb libopencore_amrwb libopus libvorbis )
-# No video, image or subtitle decoders: video streams can only be copied
-# (-c:v copy) or dropped (-vn).
+# ... plus exactly two image decoders, for cover art (attached pictures):
+# FFmpeg needs to decode an attached JPEG/PNG once to learn its width and
+# height, otherwise muxing it fails ("dimensions not set"), even with
+# -c:v copy. Both are native FFmpeg code (LGPL); png uses zlib.
+IMAGE_DECODERS=( mjpeg png )
+# No other video, image or subtitle decoders: video streams can only be
+# copied (-c:v copy) or dropped (-vn).
 
 # Filters: every audio filter (af_*), audio source (asrc_*), audio sink
 # (asink_*) and audio->video multimedia filter (avf_*, includes "concat") of
@@ -86,7 +91,8 @@ REQUIRED_FILTERS=(
   volume astats pan amerge aevalsrc apad atrim ebur128 anull
 )
 REQUIRED_DECODERS=( libopencore_amrnb libopencore_amrwb mp3float aac ac3 eac3 flac opus vorbis
-  wmav2 wmapro alac ape wavpack tta amrnb amrwb pcm_s16le pcm_s24le pcm_s16be pcm_s24be )
+  wmav2 wmapro alac ape wavpack tta amrnb amrwb pcm_s16le pcm_s24le pcm_s16be pcm_s24be
+  mjpeg png )
 
 join_by_comma() { local IFS=,; echo "$*"; }
 
@@ -142,7 +148,7 @@ CONF_FLAGS=(
   --disable-encoders
   --enable-encoder="$(join_by_comma "${ENCODERS[@]}")"
   --disable-decoders
-  --enable-decoder="$(join_by_comma "${AUDIO_DECODERS[@]}" "${EXTERNAL_DECODERS[@]}")"
+  --enable-decoder="$(join_by_comma "${AUDIO_DECODERS[@]}" "${EXTERNAL_DECODERS[@]}" "${IMAGE_DECODERS[@]}")"
 
   # filters
   --disable-filters
@@ -189,6 +195,15 @@ ENCODER_RE="$(join_by_comma "${ENCODERS[@]}" | sed 's/,/|/g' | tr '[:lower:]' '[
 if grep -E '^#define CONFIG_[A-Z0-9_]+_ENCODER 1$' config_components.h \
      | grep -vE "^#define CONFIG_(${ENCODER_RE})_ENCODER 1$"; then
   fail "unexpected encoders enabled (listed above)"
+fi
+
+# No decoder outside the lists above may be enabled: the only non-audio
+# decoders allowed are IMAGE_DECODERS (mjpeg, png).
+DECODER_RE="$(join_by_comma "${AUDIO_DECODERS[@]}" "${EXTERNAL_DECODERS[@]}" "${IMAGE_DECODERS[@]}" \
+  | sed 's/,/|/g' | tr '[:lower:]' '[:upper:]')"
+if grep -E '^#define CONFIG_[A-Z0-9_]+_DECODER 1$' config_components.h \
+     | grep -vE "^#define CONFIG_(${DECODER_RE})_DECODER 1$"; then
+  fail "unexpected decoders enabled (listed above)"
 fi
 
 # ---------------------------------------------------------------------------
