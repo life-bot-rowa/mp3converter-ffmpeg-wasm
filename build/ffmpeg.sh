@@ -116,6 +116,7 @@ CONF_FLAGS=(
   --dep-cc=emcc
   --extra-cflags="$CFLAGS"
   --extra-cxxflags="$CXXFLAGS"
+  --pkg-config-flags=--static   # static libs: include Requires.private / Libs.private (vorbisenc -> vorbis -> ogg)
 
   # disable threads in the single-thread build (FFMPEG_ST is set)
   ${FFMPEG_ST:+ --disable-pthreads --disable-w32threads --disable-os2threads}

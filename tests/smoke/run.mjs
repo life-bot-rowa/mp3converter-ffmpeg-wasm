@@ -222,7 +222,8 @@ async function main() {
   };
   const plain = await startServer({ mounts, isolated: false });
   const isolated = await startServer({ mounts, isolated: true });
-  const browser = await chromium.launch({ headless: true });
+  // PW_CHANNEL=chrome uses an installed Google Chrome instead of Playwright's Chromium (local runs)
+  const browser = await chromium.launch({ headless: true, channel: process.env.PW_CHANNEL || undefined });
 
   const summary = { versions: VERSIONS, chromium: browser.version(), runs: [] };
   let failures = 0;
@@ -278,7 +279,7 @@ async function main() {
       fs.writeFileSync(path.join(runDir, "console.log"), consoleLines.join("\n"));
       await context.close();
 
-      const runSummary = { name: run.name, desc: run.desc, env: result.env, load: result.load, seconds, tests: [] };
+      const runSummary = { name: run.name, desc: run.desc, env: result.env, load: result.load, restarts: result.restarts || 0, seconds, tests: [] };
       if (run.mt && !(result.env && result.env.crossOriginIsolated)) {
         runSummary.envProblem = "page is not crossOriginIsolated";
         failures++;
@@ -291,6 +292,7 @@ async function main() {
         console.log(consoleLines.slice(-40).join("\n"));
       } else {
         console.log(`  core loaded in ${result.load.ms} ms (crossOriginIsolated=${result.env.crossOriginIsolated})`);
+        if (result.restarts) console.log(`  note: the core crashed and was reloaded ${result.restarts} time(s)`);
       }
       if (result.fatal) {
         failures++;
@@ -352,7 +354,7 @@ function toMarkdown(summary) {
       continue;
     }
     const iso = run.env && run.env.crossOriginIsolated;
-    lines.push(`load: ${run.load && run.load.ok ? `ok (${run.load.ms} ms)` : `FAILED ${run.load && run.load.error}`}, crossOriginIsolated: ${iso}, total ${run.seconds}s${run.envProblem ? `, PROBLEM: ${run.envProblem}` : ""}`);
+    lines.push(`load: ${run.load && run.load.ok ? `ok (${run.load.ms} ms)` : `FAILED ${run.load && run.load.error}`}, crossOriginIsolated: ${iso}, total ${run.seconds}s${run.restarts ? `, core reloaded after ${run.restarts} crash(es)` : ""}${run.envProblem ? `, PROBLEM: ${run.envProblem}` : ""}`);
     lines.push("");
     lines.push("| result | test | details |");
     lines.push("|---|---|---|");

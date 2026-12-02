@@ -30,13 +30,14 @@
   const errText = (e) => (e && (e.stack || e.message)) || String(e);
 
   async function loadLibraries(cfg) {
+    // @ffmpeg/util is always taken from its ESM build: the UMD build of
+    // @ffmpeg/util 0.12.2 throws "exports is not defined" in browsers.
+    const utilMod = await import(cfg.utilBase + "/esm/index.js");
     if (cfg.flavor === "umd") {
       await loadScript(cfg.ffmpegBase + "/umd/ffmpeg.js");
-      await loadScript(cfg.utilBase + "/umd/index.js");
-      return { FFmpeg: window.FFmpegWASM.FFmpeg, util: window.FFmpegUtil };
+      return { FFmpeg: window.FFmpegWASM.FFmpeg, util: utilMod };
     }
     const ffmpegMod = await import(cfg.ffmpegBase + "/esm/index.js");
-    const utilMod = await import(cfg.utilBase + "/esm/index.js");
     return { FFmpeg: ffmpegMod.FFmpeg, util: utilMod };
   }
 
@@ -70,29 +71,43 @@
     let logs = [];
     let progress = [];
     let ffmpeg;
-    try {
-      status("loading libraries");
-      const { FFmpeg, util } = await loadLibraries(cfg);
-      ffmpeg = new FFmpeg();
+    let FFmpegClass;
+    let util;
+    let loadConfig;
+
+    // Create, load and fill a fresh FFmpeg instance. Called once, and again
+    // after a test crashed the wasm instance (so one crash does not hide the
+    // results of the remaining tests).
+    async function start() {
+      ffmpeg = new FFmpegClass();
       ffmpeg.on("log", ({ type, message }) => logs.push({ type, message }));
       ffmpeg.on("progress", (p) => progress.push({ progress: p.progress, time: p.time }));
-
-      const loadConfig = await buildLoadConfig(cfg, util);
-      status("loading core");
       const t0 = performance.now();
       await ffmpeg.load(loadConfig);
+      const ms = Math.round(performance.now() - t0);
+      for (const name of cfg.inputs) {
+        await ffmpeg.writeFile(name, await util.fetchFile("/inputs/" + name));
+      }
+      return ms;
+    }
+
+    try {
+      status("loading libraries");
+      const libs = await loadLibraries(cfg);
+      FFmpegClass = libs.FFmpeg;
+      util = libs.util;
+      loadConfig = await buildLoadConfig(cfg, util);
+
+      status("loading core");
+      const ms = await start();
       result.load = {
         ok: true,
-        ms: Math.round(performance.now() - t0),
+        ms,
         config: Object.fromEntries(
           Object.entries(loadConfig).map(([k, v]) => [k, v.startsWith("blob:") ? "blob:(" + k + ")" : v])
         ),
       };
-
-      status("writing inputs");
-      for (const name of cfg.inputs) {
-        await ffmpeg.writeFile(name, await util.fetchFile("/inputs/" + name));
-      }
+      result.restarts = 0;
 
       for (const t of cfg.tests) {
         status("running " + t.id);
@@ -137,6 +152,16 @@
         r.logs = logs.map((l) => "[" + l.type + "] " + l.message);
         r.progress = progress.slice();
         result.tests.push(r);
+        if (r.error) {
+          status("restarting after crash in " + t.id);
+          try {
+            ffmpeg.terminate();
+          } catch (e) {
+            /* ignore */
+          }
+          result.restarts++;
+          await start();
+        }
       }
 
       if (cfg.info) {

@@ -78,7 +78,7 @@ arrays). The exact expanded flag list of every release, one flag per line, is in
 --target-os=none --arch=x86_32 --enable-cross-compile --disable-asm --disable-stripping
 --disable-programs --disable-doc --disable-debug --disable-runtime-cpudetect --disable-autodetect
 --nm=emnm --ar=emar --ranlib=emranlib --cc=emcc --cxx=em++ --objcc=emcc --dep-cc=emcc
---extra-cflags="$CFLAGS" --extra-cxxflags="$CXXFLAGS"
+--extra-cflags="$CFLAGS" --extra-cxxflags="$CXXFLAGS" --pkg-config-flags=--static
 [single-thread only:] --disable-pthreads --disable-w32threads --disable-os2threads
 --enable-version3
 --enable-libmp3lame --enable-libvorbis --enable-libopus
